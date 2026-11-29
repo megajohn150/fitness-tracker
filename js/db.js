@@ -32,6 +32,7 @@ export const DEFAULT_BAG = [
 
 export const DEFAULT_SETTINGS = { sleep_time: '23:30', phase_label: 'Bulk', phase_start: null };
 
+const num = (v) => (v == null || v === '' ? null : Number(v));
 const emptyData = () => ({
   settings: { ...DEFAULT_SETTINGS }, weights: [], measurements: [], phases: [],
   week: DEFAULT_WEEK.map(d => ({ ...d })), notes: [], bag: DEFAULT_BAG.map(b => ({ ...b }))
@@ -148,8 +149,9 @@ const remote = {
     const data = {
       settings: settings.data ?? { ...DEFAULT_SETTINGS },
       weights: (weights.data ?? []).map(w => ({ day: w.day, kg: Number(w.kg) })),
+      // An empty field is stored as null; Number(null) would turn it into a 0 cm reading.
       measurements: (measurements.data ?? []).map(m => ({
-        day: m.day, biceps: Number(m.biceps), quad: Number(m.quad), waist: Number(m.waist)
+        day: m.day, biceps: num(m.biceps), quad: num(m.quad), waist: num(m.waist)
       })),
       week: week.data?.length ? week.data : DEFAULT_WEEK.map(d => ({ ...d })),
       notes: notes.data ?? [],
