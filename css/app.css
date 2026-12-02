@@ -18,8 +18,10 @@ body{background:var(--bg);color:var(--ink);font-family:var(--fu);font-size:15px;
   -webkit-font-smoothing:antialiased;transition:background .2s,color .2s}
 .app{max-width:440px;margin:0 auto;padding:0 20px calc(112px + env(safe-area-inset-bottom))}
 
+/* Solid on purpose: iOS tints the status bar from an opaque sticky header at the top edge, and
+   draws its own grey blur over a see-through one, whatever the theme. */
 header{position:sticky;top:0;z-index:9;padding:calc(18px + env(safe-area-inset-top)) 0 10px;
-  background:color-mix(in srgb,var(--bg) 90%,transparent);backdrop-filter:blur(12px)}
+  background:var(--bg)}
 .hrow{display:flex;align-items:center;gap:10px}
 .eyebrow{font-size:12px;color:var(--ink-2)}
 h1{font-family:var(--fd);font-weight:400;font-size:28px;line-height:1.12;letter-spacing:-.02em;flex:1}
