@@ -979,6 +979,45 @@ function setupCalculator() {
     if (result != null) { exact = result; $('cAmt').value = show(result); }
     run();
   };
+
+  // Rates stay on this device, like the scratch step count.
+  const RATES_KEY = 'gym.rates';
+  let rates = { ...C.DEFAULT_RATES };
+  try {
+    const stored = JSON.parse(localStorage.getItem(RATES_KEY));
+    if (Object.keys(rates).every(k => stored?.[k] > 0)) rates = { ...rates, ...stored };
+  } catch { /* defaults */ }
+  C.setRates(rates);
+
+  const renderRates = () => {
+    const edit = (label, key, unit) => `<div class="row"><span class="k">${label}</span><span class="v">` +
+      `<span contenteditable inputmode="decimal" data-rate="${key}">${rates[key]}</span> ${unit}</span></div>`;
+    const derived = (label, steps) => `<div class="row"><span class="k">${label}</span>` +
+      `<span class="v">${(steps * rates.kcal).toFixed(2)} kcal</span></div>`;
+    $('rates').innerHTML =
+      edit('Incline minute', 'incline', 'steps') + edit('Flat minute', 'flat', 'steps') +
+      edit('Stepper minute', 'stepper', 'steps') + edit('Step', 'kcal', 'kcal') +
+      derived('Incline minute', rates.incline) + derived('Flat minute', rates.flat);
+    $('ratesReset').classList.toggle('hide', Object.keys(rates).every(k => rates[k] === C.DEFAULT_RATES[k]));
+  };
+  const applyRates = () => {
+    C.setRates(rates);
+    try { localStorage.setItem(RATES_KEY, JSON.stringify(rates)); } catch { /* private mode */ }
+    renderRates();
+    run();
+  };
+
+  $('rates').addEventListener('focusout', e => {
+    const key = e.target.dataset?.rate;
+    if (!key) return;
+    const value = parseFloat(e.target.textContent.replace(',', '.'));
+    if (value > 0 && value < 100000) rates[key] = value;   // anything else reverts on redraw
+    applyRates();
+  });
+  $('rates').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } });
+  $('ratesReset').onclick = () => { rates = { ...C.DEFAULT_RATES }; applyRates(); };
+
+  renderRates();
   run();
 }
 

@@ -31,7 +31,7 @@
 
 A personal tracker for the numbers around training: body weight with weekly averages, body
 measurements, the weekly activity plan, a caffeine limit based on how long is left before
-sleep, and a steps / treadmill-minutes / kcal converter.
+sleep, and a steps / treadmill-minutes / kcal converter that talks to Apple Health.
 
 Plain HTML, CSS and ES modules, with no framework and no build step. Data lives in Supabase,
 and the app keeps working offline.
@@ -40,18 +40,19 @@ and the app keeps working offline.
 
 ### Weight and body
 - Daily weigh-ins with a weekly average and a trend chart
-- Advice from the weekly change: gaining too fast says how many calories to cut, too slow says how many to add
+- Advice from the weekly change, once three weigh-ins are in: gaining too fast says how many calories to cut, too slow says how many to add
 - Bulk and cut phases, each with its own start date and history
 - Body measurements every Monday, with the change since the start
 
 ### The week
 - A weekly activity plan and an energy balance you can edit with a tap
 - Steps left for the day, and a weekly review that plans the week after it
-- A converter between steps, incline and stepper minutes, and kcal
+- A converter between steps, incline, flat and stepper minutes, and kcal, with rates you can change
+- Add the converted steps to Apple Health, or import today's steps from it, through two iOS Shortcuts
 
 ### Everyday
 - A caffeine limit that shrinks as bedtime gets closer
-- A gym bag checklist and notes
+- A gym bag checklist and notes, with a confirmation before anything is deleted
 
 ### Under the hood
 - Offline-first: changes wait in an outbox and sync when the connection is back
@@ -117,7 +118,7 @@ index.html          markup for every view
 css/app.css         the whole design system
 js/config.js        Supabase URL + anon key
 js/db.js            data layer: Supabase, or this browser when unconfigured
-js/calc.js          dates, weekly grouping, caffeine tiers, unit conversion
+js/calc.js          dates, weekly grouping, caffeine tiers, unit conversion and rates
 js/app.js           rendering, navigation and actions
 supabase/           schema and migrations
 mockups/            the original visual sketches
@@ -125,11 +126,38 @@ mockups/            the original visual sketches
 
 ## Conversion rates
 
-Everything is expressed in steps, which keeps the four rules consistent:
+Everything is expressed in steps, which keeps the rules consistent. These are the defaults; tap
+any value in the Rates card of the calculator to change it. Custom rates are kept on the device,
+and "Reset to defaults" brings the originals back.
 
-| Activity | Value |
+| Rate | Default |
 |---|---|
 | incline minute | 262 steps |
+| flat minute | 120 steps |
 | stepper minute | 400 steps |
 | step | 0.043 kcal |
-| incline minute | 11.27 kcal |
+
+The kcal per minute shown below the rates is worked out from them (262 × 0.043 = 11.27 kcal for
+an incline minute, 120 × 0.043 = 5.16 for a flat one).
+
+## Apple Health
+
+A web page cannot read or write Apple Health, so the calculator hands the work to two iOS
+Shortcuts. Create them once on the iPhone; the names must match exactly.
+
+**`Add steps`** — the "Add steps to Health" button (shown when the result is in steps) runs it
+and passes the number as the shortcut input.
+1. New shortcut, named `Add steps`.
+2. Action **Log Health Sample**: type *Steps*, value *Shortcut Input*, unit *count*. Leave the
+   date empty to log it at the moment you run it.
+
+**`Get steps`** — the "Import from Health" button runs it.
+1. New shortcut, named `Get steps`.
+2. **Find Health Samples** where type is *Steps* and start date is *today*.
+3. **Calculate Statistics**: *Sum*.
+4. **Copy to Clipboard**.
+
+Back in the app the button turns into "Paste steps from Health"; tap it and confirm iOS's paste
+prompt. A result passed back by URL would open Safari instead of the home-screen app, and the
+two do not share storage, which is why the clipboard is used. The app has no way to return from
+the Shortcuts app by itself, so switch back to it by hand. Shortcuts only run on an iPhone.

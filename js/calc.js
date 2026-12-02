@@ -82,14 +82,23 @@ export function caffeineCutoff(sleepHHMM, mg) {
 /** Rough energy content of a kilo of body mass — the usual 7 700 kcal. */
 export const KCAL_PER_KG = 7700;
 
-// Everything is expressed in steps — see supabase/README or the Rates card.
+// Everything is expressed in steps. The rates are steps per minute and kcal per step,
+// and can be changed in the app (see setRates); these are the defaults.
+export const DEFAULT_RATES = { incline: 262, flat: 120, stepper: 400, kcal: 0.043 };
+
 export const UNITS = {
   steps:   { label: 'steps',           factor: 1 },
-  incline: { label: 'incline minutes', factor: 262 },
-  flat:    { label: 'flat minutes',    factor: 120 },   // plain walking: 5.16 kcal/min
-
-  stepper: { label: 'stepper minutes', factor: 400 },
-  kcal:    { label: 'kcal',            factor: 1 / 0.043 }
+  incline: { label: 'incline minutes', factor: DEFAULT_RATES.incline },
+  flat:    { label: 'flat minutes',    factor: DEFAULT_RATES.flat },
+  stepper: { label: 'stepper minutes', factor: DEFAULT_RATES.stepper },
+  kcal:    { label: 'kcal',            factor: 1 / DEFAULT_RATES.kcal }
 };
+
+export function setRates(r) {
+  UNITS.incline.factor = r.incline;
+  UNITS.flat.factor    = r.flat;
+  UNITS.stepper.factor = r.stepper;
+  UNITS.kcal.factor    = 1 / r.kcal;
+}
 
 export const convert = (amount, from, to) => amount * UNITS[from].factor / UNITS[to].factor;
