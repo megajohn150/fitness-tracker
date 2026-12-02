@@ -4,7 +4,7 @@
 // Safari refuses to serve a redirected response for a navigation, and Pages
 // redirects /index.html to /, so every cached response is rebuilt without its
 // redirect history before it is stored.
-const VERSION = 'gym-v6';
+const VERSION = 'gym-v7';
 const ROOT = './';
 const SHELL = [
   ROOT, './css/app.css', './manifest.webmanifest',

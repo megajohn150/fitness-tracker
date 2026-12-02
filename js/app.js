@@ -896,6 +896,15 @@ function setupCalculator() {
   $('healthBtn').onclick = () => {
     const steps = Math.round(amountIn() * C.UNITS[from.value].factor);
     if (!(steps > 0)) return;
+    // The page cannot see whether Health took it, so remember what was sent and ask before repeating it.
+    let last = null;
+    try { last = JSON.parse(localStorage.getItem('healthSent')); } catch { /* none yet */ }
+    if (last?.steps === steps && Date.now() - last.t < 600000 &&
+        !confirm(`Already sent ${sp(steps)} steps at ${last.at}. Send again?`)) return;
+    const at = new Date().toTimeString().slice(0, 5);
+    try { localStorage.setItem('healthSent', JSON.stringify({ steps, t: Date.now(), at })); } catch { /* private mode */ }
+    $('healthNote').textContent = `Sent ${sp(steps)} steps to Shortcuts at ${at}`;
+    $('healthNote').classList.remove('hide');
     location.href = `shortcuts://run-shortcut?name=${encodeURIComponent('Add steps')}&input=text&text=${steps}`;
   };
   $('cAmt').oninput = () => { exact = null; run(); };
