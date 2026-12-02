@@ -77,8 +77,9 @@ td[contenteditable]{cursor:text;border-radius:5px;outline:none}
 td[contenteditable]:focus{background:color-mix(in srgb,var(--accent) 10%,transparent);
   box-shadow:0 0 0 4px color-mix(in srgb,var(--accent) 10%,transparent)}
 td.diff{color:var(--ink-2)}
-.row [contenteditable]{cursor:text;border-radius:5px;outline:none;padding:2px 4px;margin:-2px -4px}
-.row [contenteditable]:focus{background:color-mix(in srgb,var(--accent) 10%,transparent)}
+.row input.rate{font:inherit;color:inherit;background:none;border:0;border-radius:5px;outline:none;
+  width:5.5em;text-align:right;padding:2px 4px;margin:-2px 0 -2px -4px;font-variant-numeric:tabular-nums}
+.row input.rate:focus{background:color-mix(in srgb,var(--accent) 10%,transparent)}
 .rowdel{font:inherit;font-size:16px;line-height:1;color:var(--ink-3);background:none;border:0;
   cursor:pointer;padding:0 0 0 10px}
 .rowdel:active{color:var(--warn)}

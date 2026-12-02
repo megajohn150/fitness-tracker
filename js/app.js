@@ -989,33 +989,42 @@ function setupCalculator() {
   } catch { /* defaults */ }
   C.setRates(rates);
 
+  // Real inputs, saved as you type: the decimal keyboard on iOS has no Return key and a
+  // contenteditable cell does not reliably lose focus when you tap away.
+  const refreshRates = () => {
+    $('rates').querySelectorAll('[data-derived]').forEach(el => {
+      el.textContent = `${(rates[el.dataset.derived] * rates.kcal).toFixed(2)} kcal`;
+    });
+    $('ratesReset').classList.toggle('hide', Object.keys(rates).every(k => rates[k] === C.DEFAULT_RATES[k]));
+  };
   const renderRates = () => {
     const edit = (label, key, unit) => `<div class="row"><span class="k">${label}</span><span class="v">` +
-      `<span contenteditable inputmode="decimal" data-rate="${key}">${rates[key]}</span> ${unit}</span></div>`;
-    const derived = (label, steps) => `<div class="row"><span class="k">${label}</span>` +
-      `<span class="v">${(steps * rates.kcal).toFixed(2)} kcal</span></div>`;
+      `<input class="rate" inputmode="decimal" data-rate="${key}" value="${rates[key]}" aria-label="${label} (${unit})"> ${unit}</span></div>`;
+    const derived = (label, key) => `<div class="row"><span class="k">${label}</span>` +
+      `<span class="v" data-derived="${key}"></span></div>`;
     $('rates').innerHTML =
       edit('Incline minute', 'incline', 'steps') + edit('Flat minute', 'flat', 'steps') +
       edit('Stepper minute', 'stepper', 'steps') + edit('Step', 'kcal', 'kcal') +
-      derived('Incline minute', rates.incline) + derived('Flat minute', rates.flat);
-    $('ratesReset').classList.toggle('hide', Object.keys(rates).every(k => rates[k] === C.DEFAULT_RATES[k]));
+      derived('Incline minute', 'incline') + derived('Flat minute', 'flat');
+    refreshRates();
   };
-  const applyRates = () => {
+  const saveRates = () => {
     C.setRates(rates);
     try { localStorage.setItem(RATES_KEY, JSON.stringify(rates)); } catch { /* private mode */ }
-    renderRates();
+    refreshRates();
     run();
   };
 
-  $('rates').addEventListener('focusout', e => {
+  $('rates').addEventListener('input', e => {
     const key = e.target.dataset?.rate;
-    if (!key) return;
-    const value = parseFloat(e.target.textContent.replace(',', '.'));
-    if (value > 0 && value < 100000) rates[key] = value;   // anything else reverts on redraw
-    applyRates();
+    const value = parseFloat(e.target.value.replace(',', '.'));
+    if (!key || !(value > 0 && value < 100000)) return;
+    rates[key] = value;
+    saveRates();
   });
-  $('rates').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } });
-  $('ratesReset').onclick = () => { rates = { ...C.DEFAULT_RATES }; applyRates(); };
+  // Leaving the field puts back the last valid number if what is typed is not one.
+  $('rates').addEventListener('change', renderRates);
+  $('ratesReset').onclick = () => { rates = { ...C.DEFAULT_RATES }; saveRates(); renderRates(); };
 
   renderRates();
   run();
