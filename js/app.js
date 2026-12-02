@@ -344,16 +344,10 @@ function renderWeight() {
   // coaching rule from the notes
   const hint = $('wHint');
   // One or two weigh-ins against last week's full average is noise, not a trend.
-  if (delta == null || logged < 3) hint.classList.add('hide');
-  else if (delta > 0.25) {
-    hint.classList.remove('hide');
-    $('wHintLab').textContent = 'Above target';
-    $('wHintText').textContent = `Gaining ${delta.toFixed(2)} kg/week — more than 0.25. Cut 300–600 kcal from the week.`;
-  } else if (delta < 0.1) {
-    hint.classList.remove('hide');
-    $('wHintLab').textContent = 'Below target';
-    $('wHintText').textContent = `${delta < 0 ? 'Down' : 'Up'} ${Math.abs(delta).toFixed(2)} kg — under 0.1. Add 500 calories to the week.`;
-  } else hint.classList.add('hide');
+  const verdict = C.verdictFor(delta);
+  hint.classList.toggle('hide', logged < 3 || !verdict.amount);
+  $('wHintLab').textContent = verdict.lab;
+  $('wHintText').textContent = verdict.text;
 }
 
 function renderBodyTrend() {
@@ -695,6 +689,9 @@ async function addBagItem(grp) {
 }
 
 function renderNotes() {
+  const { fast, slow, cut, addBy } = C.RULES;
+  $('ruleFast').innerHTML = `Weight up more than <b>${fast} kg</b> per week → cut weekly calories by ${cut[0]}–${cut[1]}.`;
+  $('ruleSlow').innerHTML = `Weight up less than <b>${slow} kg</b> per week → add ${addBy} calories to the week.`;
   const notes = store.data.notes;
   $('noteList').innerHTML = notes.map(n => `
     <div class="card">
@@ -777,16 +774,6 @@ function reviewWeek() {
   return { week: finished.at(-1) ?? null, previous: finished.at(-2) ?? null };
 }
 
-function verdictFor(delta) {
-  if (delta == null) return { lab: 'Not enough data', text: 'Two full weeks are needed before the rule says anything.', amount: 0 };
-  if (delta > 0.25)  return { lab: 'Above target', amount: -500,
-    text: `Gained ${delta.toFixed(2)} kg — more than 0.25. The rule says cut 300–600 kcal from the week.` };
-  if (delta < 0.1)   return { lab: 'Below target', amount: 500,
-    text: `${delta < 0 ? 'Lost' : 'Gained'} ${Math.abs(delta).toFixed(2)} kg — under 0.1. The rule says add 500 calories to the week.` };
-  return { lab: 'On target', amount: 0,
-    text: `Gained ${delta.toFixed(2)} kg, inside the 0.1–0.25 window. Leave the week as it is.` };
-}
-
 function renderReview() {
   const { week, previous } = reviewWeek();
   const { settings, week: plan } = store.data;
@@ -799,7 +786,7 @@ function renderReview() {
     $('revVerdict').classList.add('hide');
   } else {
     const delta = week.avg != null && previous?.avg != null ? week.avg - previous.avg : null;
-    const verdict = verdictFor(delta);
+    const verdict = C.verdictFor(delta);
     const friday = C.isoOf(C.addDays(C.parseISO(week.monday), 4));
 
     $('revRange').textContent = `${week.label} · ${C.shortDate(week.monday)} – ${C.shortDate(friday)}`;
@@ -1064,6 +1051,7 @@ async function addMeasurement() {
     title: 'Add measurement',
     sub: 'Monday, after waking up',
     fields: [
+      { key: 'day',    label: 'Date',   type: 'date', value: C.today() },
       { key: 'biceps', label: 'Biceps', type: 'number', step: '0.1', value: last?.biceps ?? '' },
       { key: 'quad',   label: 'Quad',   type: 'number', step: '0.1', value: last?.quad ?? '' },
       { key: 'waist',  label: 'Waist',  type: 'number', step: '0.1', value: last?.waist ?? '' }
@@ -1074,10 +1062,13 @@ async function addMeasurement() {
     biceps: decimal(result.biceps), quad: decimal(result.quad), waist: decimal(result.waist)
   };
   // An all-empty row would sit in the table forever and drag the chart to zero.
+  const day = result.day || C.today();
+  if (day > C.today()) return toast('That date has not happened yet');
   if (Object.values(values).every(v => v == null)) return;
   if (Object.values(values).some(v => v != null && (v < 1 || v > 200))) return toast('Measurements must be between 1 and 200 cm');
-  await store.setMeasurement(C.today(), values);
+  await store.setMeasurement(day, values);
   renderBody();
+  renderReview();
   toast('Measurement saved');
 }
 

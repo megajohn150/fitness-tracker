@@ -102,3 +102,18 @@ export function setRates(r) {
 }
 
 export const convert = (amount, from, to) => amount * UNITS[from].factor / UNITS[to].factor;
+
+/** The weekly-change rule: how fast the average may climb, and what to do when it does not fit. */
+export const RULES = { fast: 0.25, slow: 0.1, cut: [300, 600], cutBy: 500, addBy: 500 };
+
+/** What the change in the weekly average says about the plan. `amount` is the kcal to move across the week. */
+export function verdictFor(delta) {
+  const { fast, slow, cut, cutBy, addBy } = RULES;
+  if (delta == null) return { lab: 'Not enough data', text: 'Two full weeks are needed before the rule says anything.', amount: 0 };
+  if (delta > fast)  return { lab: 'Above target', amount: -cutBy,
+    text: `Gained ${delta.toFixed(2)} kg — more than ${fast}. The rule says cut ${cut[0]}–${cut[1]} kcal from the week.` };
+  if (delta < slow)  return { lab: 'Below target', amount: addBy,
+    text: `${delta < 0 ? 'Lost' : 'Gained'} ${Math.abs(delta).toFixed(2)} kg — under ${slow}. The rule says add ${addBy} calories to the week.` };
+  return { lab: 'On target', amount: 0,
+    text: `Gained ${delta.toFixed(2)} kg, inside the ${slow}–${fast} window. Leave the week as it is.` };
+}
