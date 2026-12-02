@@ -11,7 +11,9 @@
   --accent:#C9A063; --good:#8DA888; --warn:#D9A277; --sh:none;
   --c1:#E8895A; --c2:#8CBC80; --c3:#6FB0D4;
 }
-html{-webkit-text-size-adjust:100%}
+/* iOS paints the status bar of the installed app from the root background, so it is set here,
+   without the body's transition, and changes the moment the theme does */
+html{-webkit-text-size-adjust:100%;background:var(--bg)}
 body{background:var(--bg);color:var(--ink);font-family:var(--fu);font-size:15px;line-height:1.45;
   -webkit-font-smoothing:antialiased;transition:background .2s,color .2s}
 .app{max-width:440px;margin:0 auto;padding:0 20px calc(112px + env(safe-area-inset-bottom))}
