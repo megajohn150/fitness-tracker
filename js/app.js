@@ -13,6 +13,7 @@ const decimal = v => { const n = parseFloat(String(v).replace(',', '.')); return
 const weeklyKg = kcal => `${kcal < 0 ? '−' : '+'}${Math.abs(kcal / C.KCAL_PER_KG).toFixed(2)}`;
 
 let store = null;
+let importedSteps = false;   // the app was reopened by the Health shortcut
 
 /* ------------------------------- chrome --------------------------------- */
 
@@ -927,6 +928,19 @@ function setupCalculator() {
   $('cAmt').oninput = () => { exact = null; run(); };
 
   const stepsNow = $('stepsNow');
+
+  // A Shortcut named "Get steps" returns today's total; Shortcuts hands it back as ?result=N.
+  const returned = Math.round(parseFloat(new URLSearchParams(location.search).get('result')));
+  if (returned >= 0) {
+    saveTodaySteps(returned);
+    importedSteps = true;
+    history.replaceState(null, '', location.pathname);
+  }
+  $('importBtn').onclick = () => {
+    const back = encodeURIComponent(location.origin + location.pathname);
+    location.href = `shortcuts://x-callback-url/run-shortcut?name=${encodeURIComponent('Get steps')}&x-success=${back}`;
+  };
+
   const saved = todaySteps();
   if (saved != null) stepsNow.value = sp(saved);
   stepsNow.oninput = () => { saveTodaySteps(num(stepsNow.value)); renderStepsLeft(); };
@@ -1184,7 +1198,7 @@ async function start(data) {
   store = makeStore(data);
   renderAll();
   renderSync();
-  go('today');
+  go(importedSteps ? 'calc' : 'today');
 }
 
 async function init() {
