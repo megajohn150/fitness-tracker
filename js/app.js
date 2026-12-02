@@ -99,11 +99,17 @@ function phaseText() {
   return weeks.length ? `${phase.label} week ${weeks.length}` : phase.label;
 }
 
+const svg = d => `<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const ICON_MOON = svg('<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>');
+const ICON_SUN = svg('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>');
+
 function theme(next) {
   const html = document.documentElement;
   html.dataset.theme = next;
   try { localStorage.setItem('gym.theme', next); } catch {}
-  $('themeBtn').textContent = next === 'dark' ? '☀' : '☾';
+  $('themeBtn').innerHTML = next === 'dark' ? ICON_SUN : ICON_MOON;
+  // The status bar of the installed app follows this, not the phone's own light/dark setting.
+  document.querySelectorAll('meta[name="theme-color"]').forEach(m => { m.content = next === 'dark' ? '#141210' : '#F6F1E8'; });
   const name = $('thName');
   if (name) name.textContent = next === 'dark' ? 'Dark' : 'Light';
 }
