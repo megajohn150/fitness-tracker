@@ -13,7 +13,6 @@ const decimal = v => { const n = parseFloat(String(v).replace(',', '.')); return
 const weeklyKg = kcal => `${kcal < 0 ? '−' : '+'}${Math.abs(kcal / C.KCAL_PER_KG).toFixed(2)}`;
 
 let store = null;
-let importedSteps = false;   // the app was reopened by the Health shortcut
 
 /* ------------------------------- chrome --------------------------------- */
 
@@ -929,16 +928,32 @@ function setupCalculator() {
 
   const stepsNow = $('stepsNow');
 
-  // A Shortcut named "Get steps" returns today's total; Shortcuts hands it back as ?result=N.
-  const returned = Math.round(parseFloat(new URLSearchParams(location.search).get('result')));
-  if (returned >= 0) {
-    saveTodaySteps(returned);
-    importedSteps = true;
-    history.replaceState(null, '', location.pathname);
-  }
-  $('importBtn').onclick = () => {
-    const back = encodeURIComponent(location.origin + location.pathname);
-    location.href = `shortcuts://x-callback-url/run-shortcut?name=${encodeURIComponent('Get steps')}&x-success=${back}`;
+  // Two taps: the first runs the Shortcut "Get steps", which copies today's total to the
+  // clipboard; back in the app the button turns into "Paste", because iOS only lets a
+  // page read the clipboard from a tap of its own. (A result passed back by URL opens
+  // Safari instead of this app, with its own separate storage.)
+  const PENDING = 'gym.import.pending';
+  const importBtn = $('importBtn');
+  const pending = () => { try { return localStorage.getItem(PENDING) === '1'; } catch { return false; } };
+  const setPending = on => { try { on ? localStorage.setItem(PENDING, '1') : localStorage.removeItem(PENDING); } catch {} };
+  const labelImport = () => { importBtn.textContent = pending() ? 'Paste steps from Health' : 'Import from Health'; };
+  labelImport();
+  document.addEventListener('visibilitychange', labelImport);
+
+  importBtn.onclick = async () => {
+    if (!pending()) {
+      setPending(true);
+      location.href = `shortcuts://run-shortcut?name=${encodeURIComponent('Get steps')}`;
+      return;
+    }
+    let steps = NaN;
+    try { steps = Math.round(parseFloat((await navigator.clipboard.readText()).replace(/[^\d.]/g, ''))); } catch { /* denied */ }
+    if (!(steps >= 0)) { toast('No step count on the clipboard'); return; }
+    setPending(false);
+    labelImport();
+    saveTodaySteps(steps);
+    stepsNow.value = sp(steps);
+    renderStepsLeft();
   };
 
   const saved = todaySteps();
@@ -1198,7 +1213,7 @@ async function start(data) {
   store = makeStore(data);
   renderAll();
   renderSync();
-  go(importedSteps ? 'calc' : 'today');
+  go('today');
 }
 
 async function init() {
