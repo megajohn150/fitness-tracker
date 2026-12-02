@@ -108,13 +108,10 @@ function theme(next) {
   html.dataset.theme = next;
   try { localStorage.setItem('gym.theme', next); } catch {}
   $('themeBtn').innerHTML = next === 'dark' ? ICON_SUN : ICON_MOON;
-  // The status bar of the installed app follows this, not the phone's own light/dark setting.
-  // A fresh tag, not an edited one: iOS ignores a changed value on an installed app.
-  document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.remove());
-  const bar = document.createElement('meta');
-  bar.name = 'theme-color';
-  bar.content = next === 'dark' ? '#141210' : '#F6F1E8';
-  document.head.append(bar);
+  // The status bar of the installed app follows the page background. The variable is read, not
+  // the body's computed colour, which is still mid-transition right after the switch.
+  $('theme-color').setAttribute('content',
+    getComputedStyle(document.documentElement).getPropertyValue('--bg').trim());
   const name = $('thName');
   if (name) name.textContent = next === 'dark' ? 'Dark' : 'Light';
 }
