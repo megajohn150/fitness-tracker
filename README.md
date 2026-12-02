@@ -101,8 +101,12 @@ that browser, which is handy for trying things out.
 
 Connect the GitHub repository in the Cloudflare dashboard and create a Pages project with:
 
-- **Build command:** *(leave empty)*
+- **Build command:** `printf "export const BUILD = '%s';\n" "$CF_PAGES_COMMIT_SHA" > js/build.js`
 - **Build output directory:** `/`
+
+The build command only writes the commit being published into `js/build.js`, so the app can show
+it under More → Settings → Version. It is the first seven characters of the commit, the same as
+`git log --oneline`. Opened locally, or without the build command, it reads "local".
 
 Every push to `main` publishes the site.
 
@@ -117,6 +121,7 @@ Open the deployed URL in Safari → Share → Add to Home Screen. The manifest a
 index.html          markup for every view
 css/app.css         the whole design system
 js/config.js        Supabase URL + anon key
+js/build.js         commit shown in Settings, filled in on deploy
 js/db.js            data layer: Supabase, or this browser when unconfigured
 js/calc.js          dates, weekly grouping, caffeine tiers, unit conversion and rates
 js/app.js           rendering, navigation and actions

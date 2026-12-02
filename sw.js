@@ -8,7 +8,7 @@ const VERSION = 'gym-v7';
 const ROOT = './';
 const SHELL = [
   ROOT, './css/app.css', './manifest.webmanifest',
-  './js/app.js', './js/db.js', './js/calc.js', './js/config.js',
+  './js/app.js', './js/db.js', './js/calc.js', './js/config.js', './js/build.js',
   './icons/icon-192.png', './icons/icon-512.png'
 ];
 

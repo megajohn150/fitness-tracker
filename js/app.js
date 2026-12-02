@@ -1,6 +1,7 @@
 import { auth, loadData, makeStore, cached, flush, pending, online, onSyncChange,
          syncInfo, retrySync, discardBlocked, BAG_GROUPS, REMOTE } from './db.js';
 import * as C from './calc.js';
+import { BUILD } from './build.js';
 
 const $  = id => document.getElementById(id);
 const $$ = sel => Array.from(document.querySelectorAll(sel));
@@ -734,6 +735,7 @@ function renderCaffeine(sourceValue) {
 function renderSettings() {
   $('setPhase').textContent = phaseText();
   $('setSleep').value = sleepTime();
+  $('setBuild').textContent = BUILD === 'dev' ? 'local' : BUILD.slice(0, 7);
   $('setStorage').textContent = REMOTE ? 'Supabase' : 'This device';
   $('signOutBtn').classList.toggle('hide', !REMOTE);
   renderSync();
