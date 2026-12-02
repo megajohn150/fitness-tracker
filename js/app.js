@@ -334,7 +334,8 @@ function renderWeight() {
 
   // coaching rule from the notes
   const hint = $('wHint');
-  if (delta == null) hint.classList.add('hide');
+  // One or two weigh-ins against last week's full average is noise, not a trend.
+  if (delta == null || logged < 3) hint.classList.add('hide');
   else if (delta > 0.25) {
     hint.classList.remove('hide');
     $('wHintLab').textContent = 'Above target';
@@ -406,6 +407,22 @@ async function newPhase() {
   await store.addPhase(result.label, result.started_on);
   renderAll();
   toast(`${result.label} started`);
+}
+
+async function deleteBagItem(id) {
+  const item = store.data.bag.find(b => String(b.id) === String(id));
+  const ok = await confirmSheet({ title: `Remove ${item?.item ?? 'item'}?`, sub: 'It leaves the gym bag list.', action: 'Remove' });
+  if (ok) await store.deleteBagItem(id);
+  renderBag();                       // also puts the name back when cancelled
+}
+
+async function deleteNote(id) {
+  const note = store.data.notes.find(n => n.id === id);
+  const ok = await confirmSheet({ title: 'Delete note?', sub: (note?.body ?? '').slice(0, 80) });
+  if (!ok) return;
+  await store.deleteNote(id);
+  renderNotes();
+  toast('Note deleted');
 }
 
 async function deletePhase(id) {
@@ -948,6 +965,7 @@ async function logWeight() {
   });
   const kg = decimal(result?.kg);
   if (kg == null) return;
+  if (kg < 20 || kg > 400) return toast('Weight must be between 20 and 400 kg');
   await store.setWeight(todayISO, kg);
   renderWeight();
   toast('Weight saved');
@@ -970,6 +988,7 @@ async function addMeasurement() {
   };
   // An all-empty row would sit in the table forever and drag the chart to zero.
   if (Object.values(values).every(v => v == null)) return;
+  if (Object.values(values).some(v => v != null && (v < 1 || v > 200))) return toast('Measurements must be between 1 and 200 cm');
   await store.setMeasurement(C.today(), values);
   renderBody();
   toast('Measurement saved');
@@ -1032,11 +1051,7 @@ function wire() {
     if (addGroup) return addBagItem(addGroup);
 
     const bagId = e.target.dataset.delBag;
-    if (bagId) {
-      await store.deleteBagItem(bagId);
-      renderBag();
-      return;
-    }
+    if (bagId) return deleteBagItem(bagId);
 
     const monday = e.target.dataset.clearWeek;
     if (monday) return clearWeek(monday);
@@ -1045,11 +1060,7 @@ function wire() {
     if (measureDay) return deleteMeasurement(measureDay);
 
     const noteId = e.target.dataset.note;
-    if (noteId) {
-      await store.deleteNote(noteId);
-      renderNotes();
-      toast('Note deleted');
-    }
+    if (noteId) return deleteNote(noteId);
   });
 
   document.addEventListener('pointerdown', e => {
@@ -1104,8 +1115,8 @@ function wire() {
     const id = e.target.dataset?.bag;
     if (!id) return;
     const name = e.target.textContent.trim();
-    if (!name) await store.deleteBagItem(id);
-    else await store.renameBagItem(id, name);
+    if (!name) return deleteBagItem(id);
+    await store.renameBagItem(id, name);
     renderBag();
   });
 
@@ -1187,7 +1198,13 @@ async function init() {
     navigator.serviceWorker.register('./sw.js').catch(() => { /* http only, fine */ });
   }
 
-  const user = await auth.session();
+  // The client comes from esm.sh; offline with nothing cached it cannot load.
+  let user;
+  try { user = await auth.session(); }
+  catch {
+    user = cached() ? { email: 'cached' } : null;
+    if (!user) toast('No connection, and nothing saved on this device yet.');
+  }
   if (!user) { showAuth(); return; }
 
   showApp();
