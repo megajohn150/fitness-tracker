@@ -879,6 +879,7 @@ function setupCalculator() {
   const run = () => {
     const amount = amountIn();
     $('cUnit').textContent = ' ' + C.UNITS[to.value].label;
+    $('healthBtn').classList.toggle('hide', to.value !== 'steps');
     if (Number.isNaN(amount)) { $('cRes').textContent = '—'; $('cForm').textContent = ''; return null; }
     const factor = C.UNITS[from.value].factor / C.UNITS[to.value].factor;
     const result = amount * factor;
@@ -890,6 +891,13 @@ function setupCalculator() {
   };
 
   from.onchange = to.onchange = run;
+
+  // A web page cannot write to Apple Health; a Shortcut named "Add steps" does it.
+  $('healthBtn').onclick = () => {
+    const steps = Math.round(amountIn() * C.UNITS[from.value].factor);
+    if (!(steps > 0)) return;
+    location.href = `shortcuts://run-shortcut?name=${encodeURIComponent('Add steps')}&input=text&text=${steps}`;
+  };
   $('cAmt').oninput = () => { exact = null; run(); };
 
   const stepsNow = $('stepsNow');
