@@ -22,8 +22,8 @@
   <h1>Gym</h1>
   <p class="mut">Sign in to sync your log.</p>
   <form id="authForm">
-    <input type="email" id="authEmail" placeholder="Email" autocomplete="username" required>
-    <input type="password" id="authPass" placeholder="Password" autocomplete="current-password" required>
+    <input type="email" id="authEmail" placeholder="Email" aria-label="Email" autocomplete="username" required>
+    <input type="password" id="authPass" placeholder="Password" aria-label="Password" autocomplete="current-password" required>
     <button class="btn pri" type="submit" id="authBtn">Sign in</button>
     <p class="err hide" id="authErr"></p>
   </form>
@@ -339,6 +339,8 @@
 
 <div class="toast" id="toast"></div>
 
+<!-- supabase-js 2.45.4 UMD from npm, kept in the repo so it loads offline and from our own origin. -->
+<script src="js/vendor/supabase.js" defer></script>
 <script type="module" src="js/app.js"></script>
 </body>
 </html>

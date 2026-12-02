@@ -4,13 +4,29 @@
 // Safari refuses to serve a redirected response for a navigation, and Pages
 // redirects /index.html to /, so every cached response is rebuilt without its
 // redirect history before it is stored.
-const VERSION = 'gym-v7';
+const VERSION = 'gym-v8';
 const ROOT = './';
 const SHELL = [
   ROOT, './css/app.css', './manifest.webmanifest',
   './js/app.js', './js/db.js', './js/calc.js', './js/config.js', './js/build.js',
+  './js/vendor/supabase.js',
   './icons/icon-192.png', './icons/icon-512.png'
 ];
+
+/** Network first, but a weak signal that answers nothing gets the cache after 3 s. */
+async function networkFirst(request, key, options) {
+  const cache = await caches.open(VERSION);
+  const network = fetch(request).then(plain).then(response => {
+    if (response.ok) cache.put(key, response.clone());
+    return response;
+  });
+  network.catch(() => {});      // a late failure after the cache answered is fine
+  try {
+    const first = await Promise.race([network, new Promise(r => setTimeout(r, 3000, null))]);
+    if (first) return first;
+  } catch { /* offline: fall through to the cache */ }
+  return (await cache.match(key, options)) ?? network.catch(() => Response.error());
+}
 
 async function plain(response) {
   if (!response || !response.redirected) return response;
@@ -50,16 +66,7 @@ self.addEventListener('fetch', event => {
 
   // Pages are fetched fresh when possible; the cached shell is the fallback.
   if (request.mode === 'navigate') {
-    event.respondWith((async () => {
-      const cache = await caches.open(VERSION);
-      try {
-        const response = await plain(await fetch(request));
-        if (response.ok) cache.put(ROOT, response.clone());
-        return response;
-      } catch {
-        return (await cache.match(ROOT)) ?? Response.error();
-      }
-    })());
+    event.respondWith(networkFirst(request, ROOT));
     return;
   }
 
@@ -67,20 +74,11 @@ self.addEventListener('fetch', event => {
   // when there is a network and only falls back to the cache offline. Serving a
   // stale script next to a new page is how you get a half-working app.
   if (url.origin === self.location.origin) {
-    event.respondWith((async () => {
-      const cache = await caches.open(VERSION);
-      try {
-        const response = await plain(await fetch(request));
-        if (response.ok) cache.put(request, response.clone());
-        return response;
-      } catch {
-        return (await cache.match(request, { ignoreSearch: true })) ?? Response.error();
-      }
-    })());
+    event.respondWith(networkFirst(request, request, { ignoreSearch: true }));
     return;
   }
 
-  // Third-party files (fonts, the Supabase client) never change under the same
+  // Third-party files (fonts) never change under the same
   // URL, so cache them hard and refresh in the background.
   event.respondWith((async () => {
     const cache = await caches.open(VERSION);

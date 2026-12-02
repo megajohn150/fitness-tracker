@@ -1,4 +1,4 @@
-import { auth, loadData, makeStore, cached, flush, pending, online, onSyncChange,
+import { auth, loadData, makeStore, cached, flush, pending, onSyncChange,
          syncInfo, retrySync, discardBlocked, BAG_GROUPS, REMOTE } from './db.js';
 import * as C from './calc.js';
 import { BUILD } from './build.js';
@@ -8,6 +8,11 @@ const $$ = sel => Array.from(document.querySelectorAll(sel));
 
 const sp     = n => Math.round(n).toLocaleString('en-US').replace(/,/g, ' ');
 const num    = t => { const v = parseFloat(String(t).replace(/[^\d.-]/g, '')); return Number.isNaN(v) ? 0 : v; };
+/** Steps and kcal are integer columns: round, clamp to 0–100 000, null when nothing parses. */
+const wholeCount = t => {
+  const v = parseFloat(String(t).replace(/[^\d.]/g, ''));
+  return Number.isFinite(v) ? Math.min(100000, Math.round(v)) : null;
+};
 const sign   = n => (n < 0 ? '−' : '+') + sp(Math.abs(n));
 const signKg = n => (n < 0 ? '−' : '+') + Math.abs(n).toFixed(2);
 const decimal = v => { const n = parseFloat(String(v).replace(',', '.')); return Number.isFinite(n) ? n : null; };
@@ -135,15 +140,16 @@ function openSheet({ title, sub = '', fields, action = 'Save' }) {
   const dialog = $('sheet');
   $('sheetTitle').textContent = title;
   $('sheetSub').textContent = sub;
+  const esc = v => escapeHtml(v ?? '');
   $('sheetFields').innerHTML = fields.map(f => `
     <div>
-      <p class="lab">${f.label}</p>
+      <p class="lab">${esc(f.label)}</p>
       ${f.type === 'textarea'
-        ? `<textarea class="field" name="${f.key}" rows="3" style="font-size:17px;line-height:1.45;resize:none">${f.value ?? ''}</textarea>`
-        : `<input class="field" name="${f.key}"
+        ? `<textarea class="field" name="${f.key}" aria-label="${esc(f.label)}" rows="3" style="font-size:17px;line-height:1.45;resize:none">${esc(f.value)}</textarea>`
+        : `<input class="field" name="${f.key}" aria-label="${esc(f.label)}"
              type="${f.type === 'number' ? 'text' : f.type ?? 'text'}"
              inputmode="${f.type === 'number' ? 'decimal' : 'text'}"
-             value="${f.value ?? ''}" placeholder="${f.placeholder ?? ''}">`}
+             value="${esc(f.value)}" placeholder="${esc(f.placeholder)}">`}
     </div>`).join('');
   $('sheetSave').textContent = action;
   $('sheetFields').style.flexDirection =
@@ -556,7 +562,8 @@ function renderBag() {
       (bagChecked.has(String(a.id)) - bagChecked.has(String(b.id))) || a.position - b.position);
     const allDone = rows.every(i => bagChecked.has(String(i.id)));
     return `<div class="bg${allDone ? ' all-done' : ''}"><h3>${g}</h3><ul>` + rows.map(i =>
-      `<li class="${bagChecked.has(String(i.id)) ? 'done' : ''}" data-check="${i.id}" data-pos="${i.position}">` +
+      `<li class="${bagChecked.has(String(i.id)) ? 'done' : ''}" data-check="${i.id}" data-pos="${i.position}" ` +
+      `role="checkbox" tabindex="0" aria-checked="${bagChecked.has(String(i.id))}">` +
       `<span>${escapeHtml(i.item)}</span></li>`).join('') + '</ul></div>';
   }).join('');
 
@@ -632,15 +639,30 @@ function startReorder(event, handle) {
     row.classList.remove('dragging');
     row.style.transform = '';
 
-    const base = BAG_GROUPS.indexOf(list.dataset.group) * 100;
-    const ids = [...list.children].map(el => el.dataset.id);
-    for (let i = 0; i < ids.length; i++) await store.setBagPosition(ids[i], base + i);
-    renderBag();
+    await saveBagOrder(list);
   };
 
   addEventListener('pointermove', onMove, { passive: false });
   addEventListener('pointerup', onUp);
   addEventListener('pointercancel', onUp);
+}
+
+/** Stores the order the rows of one group are in now. */
+async function saveBagOrder(list) {
+  const base = BAG_GROUPS.indexOf(list.dataset.group) * 100;
+  const ids = [...list.children].map(el => el.dataset.id);
+  for (let i = 0; i < ids.length; i++) await store.setBagPosition(ids[i], base + i);
+  renderBag();
+}
+
+/** The keyboard version of dragging: one step up or down, focus stays on the handle. */
+async function moveBagItem(row, step) {
+  const other = step < 0 ? row.previousElementSibling : row.nextElementSibling;
+  if (!other) return;
+  const id = row.dataset.id;
+  row.parentElement.insertBefore(row, step < 0 ? other : other.nextSibling);
+  await saveBagOrder(row.parentElement);
+  document.querySelector(`#bagFull [data-id="${CSS.escape(id)}"] [data-grip]`)?.focus();
 }
 
 /** Tick, then slide the row to the bottom of its own group. */
@@ -653,7 +675,7 @@ function toggleBagItem(id) {
 
   bagChecked.has(id) ? bagChecked.delete(id) : bagChecked.add(id);
   saveBagState();
-  row.classList.toggle('done');
+  row.setAttribute('aria-checked', row.classList.toggle('done'));
 
   rows.slice()
     .sort((a, b) => (a.classList.contains('done') - b.classList.contains('done')) ||
@@ -697,13 +719,15 @@ function renderNotes() {
     <div class="card">
       <p class="note">${escapeHtml(n.body)}</p>
       <div class="note-head">
-        <span class="mut">${C.shortDate(n.created_at.slice(0, 10))}</span>
+        <span class="mut">${C.shortDate(C.isoOf(new Date(n.created_at)))}</span>
         <button data-note="${n.id}">Delete</button>
       </div>
     </div>`).join('') || '<p class="mut">Nothing written down yet.</p>';
 }
 
-const escapeHtml = s => s.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+// Quotes too: the result also goes into attributes such as aria-label="…".
+const escapeHtml = s => String(s).replace(/[&<>"']/g, c =>
+  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 function renderCaffeine(sourceValue) {
   const sleep = sleepTime();
@@ -1152,7 +1176,11 @@ function wire() {
   $('addMeasureBtn').onclick = addMeasurement;
   $('addNoteBtn').onclick = addNote;
   $('mondayCta').onclick = () => go('review');
-  $('signOutBtn').onclick = async () => { await auth.signOut(); location.reload(); };
+  $('signOutBtn').onclick = async () => {
+    if (pending() && !confirm(`${pending()} change(s) have not synced yet and will be lost. Sign out anyway?`)) return;
+    await auth.signOut();
+    location.reload();
+  };
   $('newPhaseBtn').onclick = newPhase;
   $('revMeasureBtn').onclick = addMeasurement;
   $('revApplyBtn').onclick = async e => {
@@ -1178,14 +1206,37 @@ function wire() {
 
   $$('.caf input').forEach(input => { input.oninput = () => renderCaffeine(input.value); });
 
-  // editable activity cells
+  // editable activity cells; a number that does not parse leaves the last good value in place
   document.addEventListener('input', e => {
     const key = e.target.dataset?.key;
     if (!key) return;
     const dow = Number(e.target.dataset.dow);
     const day = store.data.week.find(d => d.dow === dow);
-    day[key] = key === 'session' ? e.target.textContent.trim() : num(e.target.textContent);
+    if (key === 'session') day[key] = e.target.textContent.trim();
+    else {
+      const value = wholeCount(e.target.textContent);
+      if (value == null) return;
+      day[key] = value;
+    }
     updateTotals();
+  });
+
+  // iOS can leave the app without a blur, which is when cells and inputs save.
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) document.activeElement?.blur?.();
+  });
+
+  // keyboard: tick the checklist, move a bag item with the arrow keys on its handle
+  document.addEventListener('keydown', e => {
+    const check = e.target.closest?.('#bagToday [data-check]');
+    if (check && (e.key === ' ' || e.key === 'Enter')) {
+      e.preventDefault();
+      return toggleBagItem(check.dataset.check);
+    }
+    if (e.target.dataset?.grip !== undefined && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+      e.preventDefault();
+      moveBagItem(e.target.closest('li'), e.key === 'ArrowUp' ? -1 : 1);
+    }
   });
 
   // a gym bag item
@@ -1238,7 +1289,7 @@ function watchSync() {
     // keystroke and rebuild the table under the cursor.
     if (!drained || !REMOTE || isEditing()) return;
     toast('Synced');
-    try { store = makeStore(await loadData()); renderAll(); } catch { /* keep what we have */ }
+    try { await refresh(); } catch { /* keep what we have */ }
   });
   addEventListener('online', () => { renderSync(); flush(); });
   addEventListener('offline', renderSync);
@@ -1258,16 +1309,41 @@ function showAuth() {
   $('tabs').classList.add('hide');
 }
 
-async function start(data) {
+function start(data) {
+  const first = !store;
   store = makeStore(data);
   renderAll();
   renderSync();
-  go('today');
+  if (first) go('today');
+}
+
+/** Swaps in a fresh read, unless a change landed while it was in flight (loadData gives null). */
+async function refresh() {
+  const data = await loadData();
+  if (data) start(data);
+}
+
+/** Checks the session, then reads the server. Offline it keeps whatever is on screen. */
+async function connect(snapshot) {
+  let user;
+  try { user = await auth.session(); }
+  catch {
+    // No network (or an expired token that cannot refresh yet): the session is still stored.
+    if (!snapshot) { toast('No connection, and nothing saved on this device yet.'); showAuth(); }
+    addEventListener('online', () => connect(cached()), { once: true });
+    return;
+  }
+  if (!user) { showAuth(); return; }
+
+  showApp();
+  try { await refresh(); }
+  catch { if (!snapshot) toast('No connection, and nothing saved on this device yet.'); }
 }
 
 async function init() {
-  theme(localStorage.getItem('gym.theme') ||
-    (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+  let saved = null;
+  try { saved = localStorage.getItem('gym.theme'); } catch { /* storage blocked */ }
+  theme(saved || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
   wire();
   setupCalculator();
 
@@ -1276,23 +1352,10 @@ async function init() {
     navigator.serviceWorker.register('./sw.js').catch(() => { /* http only, fine */ });
   }
 
-  // The client comes from esm.sh; offline with nothing cached it cannot load.
-  let user;
-  try { user = await auth.session(); }
-  catch {
-    user = cached() ? { email: 'cached' } : null;
-    if (!user) toast('No connection, and nothing saved on this device yet.');
-  }
-  if (!user) { showAuth(); return; }
-
-  showApp();
+  // Paint the last sync straight away; the session check can take a while on a bad signal.
   const snapshot = cached();
-  if (snapshot) await start(snapshot);     // instant paint from the last sync
-  try {
-    await start(await loadData());
-  } catch {
-    if (!snapshot) toast('No connection, and nothing saved on this device yet.');
-  }
+  if (snapshot) { showApp(); start(snapshot); }
+  await connect(snapshot);
 }
 
 $('authForm').onsubmit = async e => {
@@ -1306,7 +1369,7 @@ $('authForm').onsubmit = async e => {
     return;
   }
   showApp();
-  await start(await loadData());
+  await refresh();
 };
 
 init();

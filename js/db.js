@@ -107,31 +107,44 @@ const announce = () => listeners.forEach(fn => fn({ pending: outbox.length, onli
 
 let sb = null;
 async function client() {
-  if (!sb) {
-    const { createClient } = await import('https://esm.sh/@supabase/supabase-js@2.45.4');
-    sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-  }
+  // self.supabase comes from js/vendor/supabase.js, loaded by index.html.
+  if (!sb) sb = self.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
   return sb;
 }
 
+// Status 0 means the request never got an answer, so it is worth trying again.
+const failure = (message, status = 0) => Object.assign(new Error(message), { status });
+
 async function uid() {
-  const { data } = await (await client()).auth.getUser();
-  return data.user?.id;
+  const { data } = await (await client()).auth.getSession();
+  if (!data.session) throw failure('Not signed in');
+  return data.session.user.id;
 }
 
 // Every call throws on failure so the outbox knows to hold on to the change.
-const check = ({ error }) => { if (error) throw new Error(error.message); };
+const check = ({ error, status }) => { if (error) throw failure(error.message, status); };
+
+/** Worth retrying later: no answer, an expired session, rate limits, server trouble. */
+const transient = err => [0, 401, 408, 429].includes(err.status ?? 0) || err.status >= 500;
 
 const remote = {
   async session() {
-    const { data } = await (await client()).auth.getSession();
+    const { data, error } = await (await client()).auth.getSession();
+    // An expired token that cannot be refreshed offline comes back as no session plus an
+    // error; the stored session is still there, so that is "no network", not "signed out".
+    if (!data.session && error?.name === 'AuthRetryableFetchError') throw error;
     return data.session?.user ?? null;
   },
   async signIn(email, password) {
     const { error } = await (await client()).auth.signInWithPassword({ email, password });
     return error ? { ok: false, message: error.message } : { ok: true };
   },
-  async signOut() { await (await client()).auth.signOut(); return { ok: true }; },
+  async signOut() {
+    await (await client()).auth.signOut();
+    // The snapshot is painted before the session check, so it must not outlive the account.
+    [CACHE_KEY, OUTBOX_KEY, SYNC_KEY].forEach(k => { try { localStorage.removeItem(k); } catch {} });
+    return { ok: true };
+  },
 
   async load() {
     const db = await client();
@@ -144,7 +157,7 @@ const remote = {
       db.from('bag_items').select('*').order('position'),
       db.from('phases').select('*').order('started_on')
     ]);
-    [weights, measurements, week, notes, bag].forEach(check);
+    [settings, weights, measurements, week, notes, bag, phases].forEach(check);
 
     const data = {
       settings: settings.data ?? { ...DEFAULT_SETTINGS },
@@ -159,16 +172,8 @@ const remote = {
       phases: phases.data ?? []
     };
 
-    // Without a phase there is nothing to number the weeks against.
-    if (!data.phases.length) {
-      const started = settings.data?.phase_start ?? data.weights[0]?.day;
-      if (started) {
-        const seeded = await db.from('phases')
-          .insert({ label: settings.data?.phase_label ?? 'Bulk', started_on: started }).select();
-        if (seeded.data?.length) data.phases = seeded.data;
-      }
-    }
-
+    // No phases is a valid state (migration 001 moved settings.phase_start into phases), so
+    // nothing is seeded here: a deleted phase must stay deleted.
     if (!settings.data)     await db.from('settings').insert({});
     if (!week.data?.length) await db.from('week_days').insert(DEFAULT_WEEK);
     if (!bag.data?.length) {
@@ -178,7 +183,6 @@ const remote = {
       if (seeded.data?.length) data.bag = seeded.data;
     }
 
-    write(CACHE_KEY, data);
     return data;
   },
 
@@ -203,11 +207,14 @@ export const auth = REMOTE
 /* ------------------------------ syncing --------------------------------- */
 
 let flushing = false;
+let retryTimer = null;
+let retryDelay = 2000;
 
 /** Sends queued changes in order. Stops at the first failure and keeps the rest. */
 export async function flush() {
   if (!REMOTE || flushing || !outbox.length || !online()) return false;
   flushing = true;
+  clearTimeout(retryTimer);
   let sent = 0;
   try {
     while (outbox.length) {
@@ -215,10 +222,17 @@ export async function flush() {
       try {
         await remote[op.type](op.args);
       } catch (err) {
-        // A rejection while online is the queue being stuck, not a dropped connection.
-        if (online()) { sync.error = err.message || 'The server refused this change.'; saveSync(); }
+        if (transient(err)) {
+          // Bad signal looks online but answers nothing: wait and try again, never ask to discard.
+          retryTimer = setTimeout(flush, retryDelay);
+          retryDelay = Math.min(retryDelay * 2, 60000);
+        } else {
+          sync.error = err.message || 'The server refused this change.';
+          saveSync();
+        }
         break;
       }
+      retryDelay = 2000;
       outbox.shift();
       saveOutbox();
       sent++;
@@ -236,11 +250,15 @@ addEventListener('offline', announce);
 
 /* --------------------------------- store -------------------------------- */
 
+// Counts local changes, so a server read that started before one of them is not trusted.
+let mutations = 0;
+
 export function makeStore(data) {
   const persist = () => write(REMOTE ? CACHE_KEY : LOCAL_KEY, data);
 
   // Apply locally first so the UI never waits for the network.
   const queue = async (type, args) => {
+    mutations++;
     persist();
     if (!REMOTE) return;
     outbox.push({ type, args });
@@ -286,7 +304,9 @@ export function makeStore(data) {
       return note;
     },
     async addPhase(label, started_on) {
-      const row = { id: crypto.randomUUID(), label, started_on };
+      // One phase per start date on the server, so the same date renames that phase.
+      const id = data.phases.find(p => p.started_on === started_on)?.id ?? crypto.randomUUID();
+      const row = { id, label, started_on };
       data.phases = [...data.phases.filter(p => p.started_on !== started_on), row]
         .sort((a, b) => a.started_on.localeCompare(b.started_on));
       await queue('addPhase', { row });
@@ -347,8 +367,14 @@ export async function loadData() {
   // Unsent changes would be clobbered by a fresh read, so keep the snapshot.
   if (outbox.length) return cached() ?? emptyData();
 
+  const before = mutations;
   try {
-    return await remote.load();
+    const data = await remote.load();
+    // A change made while this read was in flight is not in it; null tells the caller to
+    // keep its store, and the outbox drain triggers a fresh read afterwards.
+    if (mutations !== before) return null;
+    write(CACHE_KEY, data);
+    return data;
   } catch {
     const snapshot = cached();
     if (snapshot) return snapshot;
