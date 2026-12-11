@@ -893,6 +893,43 @@ function renderStepsLeft() {
   return left;
 }
 
+const runShortcut = (name, text) => {
+  location.href = `shortcuts://run-shortcut?name=${encodeURIComponent(name)}` +
+    (text == null ? '' : `&input=text&text=${text}`);
+};
+
+/**
+ * Two taps: the first runs the Shortcut "Get steps", which copies today's total to the
+ * clipboard; back in the app the button turns into "Paste", because iOS only lets a
+ * page read the clipboard from a tap of its own. (A result passed back by URL opens
+ * Safari instead of this app, with its own separate storage.)
+ * Returns a function that drops a paste still being waited for.
+ */
+function importSteps(button, key, onSteps, onFail = toast) {
+  const pending = () => { try { return localStorage.getItem(key) === '1'; } catch { return false; } };
+  const setPending = on => {
+    try { on ? localStorage.setItem(key, '1') : localStorage.removeItem(key); } catch {}
+  };
+  const label = () => { button.textContent = pending() ? 'Paste steps from Health' : 'Import from Health'; };
+  const reset = () => { setPending(false); label(); };
+  label();
+  document.addEventListener('visibilitychange', label);
+
+  button.onclick = async () => {
+    if (!pending()) {
+      setPending(true);
+      runShortcut('Get steps');
+      return;
+    }
+    let steps = NaN;
+    try { steps = Math.round(parseFloat((await navigator.clipboard.readText()).replace(/[^\d.]/g, ''))); } catch { /* denied */ }
+    if (!(steps >= 0)) { onFail('No step count on the clipboard'); return; }
+    reset();
+    onSteps(steps);
+  };
+  return reset;
+}
+
 function setupCalculator() {
   const from = $('cFrom'), to = $('cTo');
   Object.entries(C.UNITS).forEach(([key, unit]) => {
@@ -943,39 +980,17 @@ function setupCalculator() {
     try { localStorage.setItem('healthSent', JSON.stringify({ steps, t: Date.now(), at })); } catch { /* private mode */ }
     $('healthNote').textContent = `Sent ${sp(steps)} steps to Shortcuts at ${at}`;
     $('healthNote').classList.remove('hide');
-    location.href = `shortcuts://run-shortcut?name=${encodeURIComponent('Add steps')}&input=text&text=${steps}`;
+    runShortcut('Add steps', steps);
   };
   $('cAmt').oninput = () => { exact = null; run(); };
 
   const stepsNow = $('stepsNow');
 
-  // Two taps: the first runs the Shortcut "Get steps", which copies today's total to the
-  // clipboard; back in the app the button turns into "Paste", because iOS only lets a
-  // page read the clipboard from a tap of its own. (A result passed back by URL opens
-  // Safari instead of this app, with its own separate storage.)
-  const PENDING = 'gym.import.pending';
-  const importBtn = $('importBtn');
-  const pending = () => { try { return localStorage.getItem(PENDING) === '1'; } catch { return false; } };
-  const setPending = on => { try { on ? localStorage.setItem(PENDING, '1') : localStorage.removeItem(PENDING); } catch {} };
-  const labelImport = () => { importBtn.textContent = pending() ? 'Paste steps from Health' : 'Import from Health'; };
-  labelImport();
-  document.addEventListener('visibilitychange', labelImport);
-
-  importBtn.onclick = async () => {
-    if (!pending()) {
-      setPending(true);
-      location.href = `shortcuts://run-shortcut?name=${encodeURIComponent('Get steps')}`;
-      return;
-    }
-    let steps = NaN;
-    try { steps = Math.round(parseFloat((await navigator.clipboard.readText()).replace(/[^\d.]/g, ''))); } catch { /* denied */ }
-    if (!(steps >= 0)) { toast('No step count on the clipboard'); return; }
-    setPending(false);
-    labelImport();
+  importSteps($('importBtn'), 'gym.import.pending', steps => {
     saveTodaySteps(steps);
     stepsNow.value = sp(steps);
     renderStepsLeft();
-  };
+  });
 
   const saved = todaySteps();
   if (saved != null) stepsNow.value = sp(saved);
@@ -1049,6 +1064,99 @@ function setupCalculator() {
 
   renderRates();
   run();
+}
+
+/* -------------------------------- cardio -------------------------------- */
+
+/**
+ * Runs `act` when the button is held for a second and let go. It acts on the release because
+ * iOS only lets a page open another app from a finished touch, not from a timer.
+ */
+function onHold(button, act) {
+  let timer, ready = false;
+  const clear = () => { clearTimeout(timer); ready = false; button.classList.remove('holding'); };
+  button.onpointerdown = () => {
+    clear();
+    button.classList.add('holding');
+    timer = setTimeout(() => { ready = true; }, 1000);
+  };
+  button.onpointerup = () => { const held = ready; clear(); if (held) act(); };
+  button.onpointercancel = clear;
+  button.oncontextmenu = e => e.preventDefault();
+  // detail 0 is the keyboard, which has no pointer to hold
+  button.onclick = e => { if (e.detail === 0 && confirm(`${button.textContent}?`)) act(); };
+}
+
+function setupCardio() {
+  const KEY = 'gym.cardio';
+  const dialog = $('cardio'), machine = $('cardioMachine'), steps = $('cardioSteps');
+  const note = message => { $('cardioNote').textContent = message; };
+
+  // { machine, steps, day, ms, since }: the time is worked out from the clock, so it keeps
+  // counting with the sheet closed, the phone locked or the app killed. `made` and `target`
+  // are added by Finish. null means nothing has started.
+  let workout = null;
+  try { workout = JSON.parse(localStorage.getItem(KEY)); } catch { /* none */ }
+  const save = next => {
+    workout = next;
+    try { next ? localStorage.setItem(KEY, JSON.stringify(next)) : localStorage.removeItem(KEY); } catch {}
+    render();
+  };
+
+  const clock = ms => {
+    const s = Math.floor(ms / 1000), two = n => String(n).padStart(2, '0');
+    const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
+    return `${h ? `${h}:${two(m)}` : m}:${two(s % 60)}`;
+  };
+  const tick = () => { $('cardioTime').textContent = clock(workout ? C.cardioMs(workout, Date.now()) : 0); };
+
+  function render() {
+    const done = workout?.target != null;
+    machine.disabled = steps.disabled = !!workout;
+    if (workout) { machine.value = workout.machine; steps.value = sp(workout.steps); }
+    $('cardioImport').classList.toggle('hide', !!workout);
+    $('cardioStart').classList.toggle('hide', !!workout);
+    $('cardioStart').disabled = wholeCount(steps.value) == null;
+    $('cardioLive').classList.toggle('hide', !workout || done);
+    $('cardioPause').textContent = workout?.since ? 'Pause' : 'Resume';
+    $('cardioDone').classList.toggle('hide', !done);
+    $('cardioResend').classList.toggle('hide', !workout?.sent || workout.day !== C.today());
+    note(!done ? '' : workout.sent
+      ? `${sp(workout.made)} steps of cardio. Sent to Shortcuts: Health should read ${sp(workout.target)}.`
+      : `${sp(workout.made)} steps of cardio. The day changed and Health's count restarted, so nothing was sent.`);
+    tick();
+  }
+
+  const resetImport = importSteps($('cardioImport'), 'gym.cardio.import',
+    n => { steps.value = sp(n); render(); }, note);
+  const send = () => runShortcut('Finish cardio', workout.target);
+
+  $('cardioBtn').onclick = () => {
+    if (!workout) steps.value = '';       // an old count would throw the result off
+    render();
+    dialog.showModal();
+  };
+  $('cardioClose').onclick = () => dialog.close();
+  steps.oninput = render;
+  $('cardioStart').onclick = () => {
+    resetImport();
+    save({ machine: machine.value, steps: wholeCount(steps.value), day: C.today(), ms: 0, since: Date.now() });
+  };
+  onHold($('cardioPause'), () => {
+    const now = Date.now();
+    save({ ...workout, ms: C.cardioMs(workout, now), since: workout.since ? null : now });
+  });
+  onHold($('cardioFinish'), () => {
+    const now = Date.now(), sent = workout.day === C.today();
+    save({ ...workout, ...C.cardioSteps(workout, now), ms: C.cardioMs(workout, now), since: null, sent });
+    if (sent) send();
+  });
+  // Safe to repeat: the Shortcut only adds what Health is still missing.
+  $('cardioResend').onclick = () => (workout.day === C.today() ? send() : render());
+  $('cardioNew').onclick = () => { steps.value = ''; save(null); };
+
+  setInterval(() => { if (dialog.open) tick(); }, 500);
+  render();
 }
 
 /* -------------------------------- actions ------------------------------- */
@@ -1346,6 +1454,7 @@ async function init() {
   theme(saved || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
   wire();
   setupCalculator();
+  setupCardio();
 
   watchSync();
   if ('serviceWorker' in navigator) {

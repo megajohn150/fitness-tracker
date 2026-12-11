@@ -312,6 +312,7 @@
   <button class="btn" id="swapBtn">Swap ⇄</button>
   <button class="btn" id="healthBtn">Add steps to Health</button>
   <p class="mut hide" id="healthNote" style="margin-top:7px"></p>
+  <button class="btn pri" id="cardioBtn" style="margin-top:24px">Start cardio</button>
   <div class="sec"><h2>Rates</h2><em>tap a value to change it</em></div>
   <div class="card" id="rates"></div>
   <button class="btn hide" id="ratesReset">Reset to defaults</button>
@@ -336,6 +337,36 @@
     <button class="btn pri" value="save" type="submit" id="sheetSave">Save</button>
   </div>
 </form></dialog>
+
+<dialog class="sheet" id="cardio" aria-labelledby="cardioTitle"><div class="sheet-in">
+  <div class="hrow">
+    <h3 id="cardioTitle" style="flex:1">Cardio</h3>
+    <button class="icon" id="cardioClose" aria-label="Close, the workout keeps running">
+      <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+    </button>
+  </div>
+  <p class="lab" style="margin-top:14px">Machine</p>
+  <select class="sel" id="cardioMachine" aria-label="Machine">
+    <option value="flat">Flat</option>
+    <option value="incline">Incline</option>
+    <option value="stepper">Stepper</option>
+  </select>
+  <button class="btn" id="cardioImport"></button>
+  <p class="lab" style="margin-top:18px">Steps before cardio</p>
+  <input class="field" id="cardioSteps" inputmode="numeric" placeholder="0" aria-label="Steps before cardio">
+  <div class="num n1 clock" id="cardioTime" role="timer">0:00</div>
+  <button class="btn pri" id="cardioStart">Start cardio</button>
+  <div id="cardioLive">
+    <button class="btn hold" id="cardioPause" aria-describedby="cardioHint">Pause</button>
+    <button class="btn pri hold" id="cardioFinish" aria-describedby="cardioHint">Finish workout</button>
+    <p class="mut" id="cardioHint" style="margin-top:9px;text-align:center">Hold for a second, then let go</p>
+  </div>
+  <p class="mut" id="cardioNote" role="status" style="margin-top:10px"></p>
+  <div id="cardioDone">
+    <button class="btn" id="cardioResend">Send again</button>
+    <button class="btn pri" id="cardioNew">New workout</button>
+  </div>
+</div></dialog>
 
 <div class="toast" id="toast"></div>
 

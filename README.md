@@ -48,7 +48,8 @@ and the app keeps working offline.
 - A weekly activity plan and an energy balance you can edit with a tap
 - Steps left for the day, and a weekly review that plans the week after it
 - A converter between steps, incline, flat and stepper minutes, and kcal, with rates you can change
-- Add the converted steps to Apple Health, or import today's steps from it, through two iOS Shortcuts
+- Add the converted steps to Apple Health, or import today's steps from it, through iOS Shortcuts
+- A cardio timer that tops Health up to the steps you really made, without counting the phone's own twice
 
 ### Everyday
 - A caffeine limit that shrinks as bedtime gets closer
@@ -147,7 +148,7 @@ an incline minute, 120 × 0.043 = 5.16 for a flat one).
 
 ## Apple Health
 
-A web page cannot read or write Apple Health, so the calculator hands the work to two iOS
+A web page cannot read or write Apple Health, so the calculator hands the work to three iOS
 Shortcuts. Create them once on the iPhone; the names must match exactly.
 
 **`Add steps`** — the "Add steps to Health" button (shown when the result is in steps) runs it
@@ -162,7 +163,17 @@ and passes the number as the shortcut input.
 3. **Calculate Statistics**: *Sum*.
 4. **Copy to Clipboard**.
 
-Back in the app the button turns into "Paste steps from Health"; tap it and confirm iOS's paste
+**`Finish cardio`** — the "Finish workout" button runs it and passes the total Health should read
+(steps before cardio + minutes × the machine's rate). The shortcut adds only what is missing.
+1. Duplicate `Get steps`, name the copy `Finish cardio` and delete **Copy to Clipboard** at the end.
+2. Add **Calculate**: *Shortcut Input* − *Sum* (the result of Calculate Statistics).
+3. Add **Round Number**: *Calculation Result* to the *ones place*.
+4. Add **If**: *Rounded Number* *is greater than* 0.
+   - inside it, **Log Health Sample**: type *Steps*, value *Rounded Number*, unit *count*;
+   - then **Show Notification**: *Added Rounded Number steps*;
+   - under *Otherwise*, **Show Notification**: *Nothing to add*.
+
+After "Get steps", back in the app the button turns into "Paste steps from Health"; tap it and confirm iOS's paste
 prompt. A result passed back by URL would open Safari instead of the home-screen app, and the
 two do not share storage, which is why the clipboard is used. The app has no way to return from
 the Shortcuts app by itself, so switch back to it by hand. Shortcuts only run on an iPhone.

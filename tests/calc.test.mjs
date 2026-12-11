@@ -55,6 +55,15 @@ test('conversion uses the rates, and setRates changes them', () => {
   near(C.convert(30, 'incline', 'steps'), 7860);
 });
 
+test('cardio counts time across pauses and adds the machine steps to the start', () => {
+  const running = { machine: 'incline', steps: 4000, ms: 10 * 60000, since: 1000 };
+  const now = 1000 + 30 * 60000;                                // 10 min banked + 30 running
+  near(C.cardioMs(running, now), 40 * 60000);
+  assert.deepEqual(C.cardioSteps(running, now), { made: 10480, target: 14480 });
+  near(C.cardioMs({ ...running, since: null }, now), 10 * 60000);   // paused
+  near(C.cardioMs(running, 0), 10 * 60000);                     // the clock was set back
+});
+
 test('verdictFor follows the weekly-change rule', () => {
   const { fast, slow, cutBy, addBy } = C.RULES;
   assert.equal(C.verdictFor(null).amount, 0);

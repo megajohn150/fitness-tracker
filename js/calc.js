@@ -103,6 +103,16 @@ export function setRates(r) {
 
 export const convert = (amount, from, to) => amount * UNITS[from].factor / UNITS[to].factor;
 
+/** Time on the machine: what was banked before the last pause, plus the stretch running now. */
+export const cardioMs = (workout, now) =>
+  workout.ms + (workout.since ? Math.max(0, now - workout.since) : 0);
+
+/** Steps made on the machine, and what Health should read once they are in. */
+export function cardioSteps(workout, now) {
+  const made = Math.round(convert(cardioMs(workout, now) / 60000, workout.machine, 'steps'));
+  return { made, target: workout.steps + made };
+}
+
 /** The weekly-change rule: how fast the average may climb, and what to do when it does not fit. */
 export const RULES = { fast: 0.25, slow: 0.1, cut: [300, 600], cutBy: 500, addBy: 500 };
 
