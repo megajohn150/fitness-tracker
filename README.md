@@ -177,3 +177,7 @@ After "Get steps", back in the app the button turns into "Paste steps from Healt
 prompt. A result passed back by URL would open Safari instead of the home-screen app, and the
 two do not share storage, which is why the clipboard is used. The app has no way to return from
 the Shortcuts app by itself, so switch back to it by hand. Shortcuts only run on an iPhone.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
