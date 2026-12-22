@@ -127,7 +127,7 @@ js/db.js            data layer: Supabase, or this browser when unconfigured
 js/calc.js          dates, weekly grouping, caffeine tiers, unit conversion and rates
 js/app.js           rendering, navigation and actions
 supabase/           schema and migrations
-tests/              node --test — the pure helpers in js/calc.js
+tests/              node --test — the pure helpers in js/calc.js and the offline queue and sync in js/db.js (fake Supabase)
 ```
 
 ## Conversion rates
